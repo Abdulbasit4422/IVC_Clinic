@@ -1,5 +1,6 @@
 /* MSSN B-Zone IVC Clinic: Google backend.
-   1. Signed in as mssnbzoneclinic@gmail.com, paste this whole file into a new project at https://script.google.com
+   1. Signed in as mssnbzoneclinic@gmail.com, paste this whole file into a new project at 
+  
    2. Choose "setup" in the toolbar and press Run. Approve the access Google asks for.
    3. Open the execution log: it shows your sign-in details and the links to your Form and Sheet.
    4. Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone.
@@ -467,10 +468,10 @@ var CORE = (function () {
     if (me.role !== 'admin') fail('Only the clinic lead can manage staff.');
     if (req.action === 'staff.list') return { staff: be.staff.all().map(publicStaff) };
     if (req.action === 'staff.save') return be.lock(function () {
-      var x = req.staff || {}, all = be.staff.all(), o = x.id ? find(all, x.id) : null, un = s(x.username, 40).toLowerCase();
+      var x = req.staff || {}, all = be.staff.all(), o = x.id ? find(all, x.id) : null, un = s(x.username, 100).toLowerCase();
       if (x.id && !o) fail('That staff member could not be found.');
-      if (!/^[a-z0-9._-]{3,40}$/.test(un)) fail('Usernames need at least 3 letters or numbers, with no spaces.');
-      if (all.some(function (z) { return z.username === un && z !== o; })) fail('That username is already taken.');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(un)) fail('Enter a valid email address for this staff member.');
+      if (all.some(function (z) { return z.id !== (o ? o.id : '') && z.username.toLowerCase() === un; })) fail('That email is already registered to another staff member.');
       if (!s(x.name) || !ROLES[x.role] || !(x.clinic === 'all' || CLINICS[x.clinic])) fail('Fill in the name, role and clinic.');
       if (o && o.id === me.id && (x.role !== 'admin' || x.active === false)) fail('You can’t remove your own clinic lead access.');
       if (!o) { o = { id: needId(x.newId), salt: be.sign('salt' + x.newId + be.now()).slice(0, 16) }; passOk(x.passcode); if (find(all, o.id)) return {}; }
