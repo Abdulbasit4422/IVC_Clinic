@@ -69,7 +69,7 @@
 
   /* ---------- sign in ---------- */
   function mssnEmblem(maskId) { return new Safe(‘<svg class="gate-emblem" viewBox="0 0 110 60" fill="none" aria-hidden="true"><defs><mask id="’ + maskId + ‘"><rect width="110" height="80" fill="white"/><circle cx="38" cy="24" r="18" fill="black"/></mask></defs><circle cx="25" cy="30" r="22" fill="white" mask="url(#’ + maskId + ‘)"/><polygon fill="#c8a84b" points="78,15 80.7,22.4 88.5,22.6 82.3,27.4 84.5,34.9 78,30.5 71.5,34.9 73.7,27.4 67.5,22.6 75.4,22.4"/></svg>’); }
-  function gateBrand(maskId) { return html`<div class="gate-brand" aria-hidden="true">${mssnEmblem(maskId)}<div class="gate-brand-text"><span class="gate-arabic">بِسْمِ اللهِ الرَّحْمٰنِ الرَّحِيْم</span><strong>MSSN B-Zone</strong><span class="gate-tagline">Hope of the Ummah</span></div></div>`; }
+  function gateBrand(maskId) { return html`<div class="gate-brand" aria-hidden="true">${mssnEmblem(maskId)}<div class="gate-brand-text"><strong>MSSN B-Zone</strong><span class="gate-tagline">Hope of the Ummah</span></div></div>`; }
   function signIn() {
     var pr = St.practice;
     return html`<div class="gate">${gateBrand(‘login-cm’)}
@@ -110,8 +110,7 @@
       <h2>Safety</h2><div class="grid">${field('Drug or food allergies', 'allergies', { value: e.allergies, ph: 'Write “None” if none', cls: 'wide' })}${field('Regular medicines', 'meds', { value: e.meds, cls: 'wide' })}</div>
       ${pick('Known conditions', 'conditions', C.conditions, e.conditions || [])}<div class="femonly"><label class="check"><input type="checkbox" name="pregnant" ${e.pregnant ? new Safe('checked') : ''}>Pregnant</label></div>
       <h2>Camp details</h2><div class="grid">${field('Delegate category', 'category', { value: e.category, options: C.categories, blank: 'Choose' })}${field('Camp tag number', 'tag', { value: e.tag })}${field('Phone', 'phone', { value: e.phone, type: 'tel' })}${field('Hostel or tent', 'hostel', { value: e.hostel })}${field('State', 'state', { value: e.state, options: C.states, blank: 'Choose' })}</div>
-      <div class="actions"><button class="btn big">${p ? 'Save changes' : 'Register and add to queue'}</button><button type="button" class="btn quiet" data-act="cancelform">Cancel</button></div></form>`;
-  }
+      <div class="actions"><button class="btn big">${p ? 'Save changes' : 'Register and add to queue'}</button><button type="button" class="btn quiet" data-act="cancelform">Cancel</button></div></form>`;}
   function wireRegister() {
     var f = $('form[data-form=patient]'); if (!f) return; var manual = !!f.dataset.id;
     function upd(e) {
