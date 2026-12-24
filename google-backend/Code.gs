@@ -58,9 +58,13 @@ function setup() {
 }
 function resetLeadPasscode() { newLead_(backend_()); }
 function newLead_(be) {
-  var pass = Utilities.getUuid().replace(/-/g, '').slice(0, 8), m = be.staff.all().filter(function (x) { return x.username === 'lead'; })[0] || { id: Utilities.getUuid(), username: 'lead', name: 'Clinic lead' };
-  m.role = 'admin'; m.clinic = 'all'; m.active = true; m.salt = Utilities.getUuid(); m.hash = be.hash(m.salt + pass); m.mustChange = true; be.staff.save(m); be.fails('lead', 0);
-  Logger.log('SIGN IN WITH  username: lead   passcode: ' + pass + '   (you will choose your own passcode straight away)');
+  var un = CLINIC_ACCOUNT.toLowerCase();
+  var pass = Utilities.getUuid().replace(/-/g, '').slice(0, 8);
+  var m = be.staff.all().filter(function (x) { return x.username === un || x.username === 'lead'; })[0] || { id: Utilities.getUuid() };
+  m.username = un; m.name = 'Clinic lead'; m.role = 'admin'; m.clinic = 'all'; m.active = true;
+  m.salt = Utilities.getUuid(); m.hash = be.hash(m.salt + pass); m.mustChange = true;
+  be.staff.save(m); be.fails(un, 0);
+  Logger.log('SIGN IN WITH  email: ' + un + '   passcode: ' + pass + '   (you will choose your own passcode straight away)');
 }
 function rebuildFromForm() {
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
@@ -434,7 +438,7 @@ var CORE = (function () {
   function route(be, req) {
     if (req.action === 'ping') return { app: 'ivc-clinic' };
     if (req.action === 'login') {
-      var name = s(req.username, 40).toLowerCase(), n = be.fails(name);
+      var name = s(req.username, 100).toLowerCase(), n = be.fails(name);
       if (n >= 5) fail('Too many wrong tries. Wait 10 minutes, or ask the clinic lead to reset your passcode.', 'login');
       var m = be.staff.all().filter(function (x) { return x.username === name && x.active; })[0];
       if (!m || !sameText(be.hash(m.salt + s(req.passcode, 60)), m.hash)) { be.fails(name, n + 1); fail('That username and passcode don’t match.', 'login'); }
@@ -467,10 +471,10 @@ var CORE = (function () {
     if (me.role !== 'admin') fail('Only the clinic lead can manage staff.');
     if (req.action === 'staff.list') return { staff: be.staff.all().map(publicStaff) };
     if (req.action === 'staff.save') return be.lock(function () {
-      var x = req.staff || {}, all = be.staff.all(), o = x.id ? find(all, x.id) : null, un = s(x.username, 40).toLowerCase();
+      var x = req.staff || {}, all = be.staff.all(), o = x.id ? find(all, x.id) : null, un = s(x.username, 100).toLowerCase();
       if (x.id && !o) fail('That staff member could not be found.');
-      if (!/^[a-z0-9._-]{3,40}$/.test(un)) fail('Usernames need at least 3 letters or numbers, with no spaces.');
-      if (all.some(function (z) { return z.username === un && z !== o; })) fail('That username is already taken.');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(un)) fail('Enter a valid email address for this staff member.');
+      if (all.some(function (z) { return z.id !== (o ? o.id : '') && z.username.toLowerCase() === un; })) fail('That email address is already registered.');
       if (!s(x.name) || !ROLES[x.role] || !(x.clinic === 'all' || CLINICS[x.clinic])) fail('Fill in the name, role and clinic.');
       if (o && o.id === me.id && (x.role !== 'admin' || x.active === false)) fail('You can’t remove your own clinic lead access.');
       if (!o) { o = { id: needId(x.newId), salt: be.sign('salt' + x.newId + be.now()).slice(0, 16) }; passOk(x.passcode); if (find(all, o.id)) return {}; }
