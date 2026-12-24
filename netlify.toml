@@ -1,0 +1,3 @@
+# Used only if you deploy from Git. For drag and drop, drag the "site" folder.
+[build]
+  publish = "site"
