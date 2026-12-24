@@ -2,7 +2,7 @@
 window.CLINIC_CONFIG = {
   // Paste the web app URL from Google Apps Script between the quotes. It ends in /exec
   // While this is empty the app runs in practice mode with made-up patients.
-  apiUrl: 'https://script.google.com/home/projects/12kZBOSIBm-JRo1j_zoQsd7TE2_obRv4xeSuh1BYBQOKvorZoMZMdX23i/edit',
+  apiUrl: 'https://script.google.com/macros/s/AKfycbyUAQq0jbr_DtRfSVPxQJTSLH1raFeGGDXxB4-k5pIfe0JOWhdB2wMJfesPLMh1uWkLMA/exec',  // Paste your /exec web app URL here
 
   event: '117th Islamic Vacation Course',
   centre: 'Ogunmakin, Ogun State',
