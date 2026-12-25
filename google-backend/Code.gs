@@ -1,4 +1,4 @@
-/* MSSN B-Zone IVC Clinic: Google backend.
+﻿/* MSSN B-Zone IVC Clinic: Google backend.
    1. Signed in as mssnbzoneclinic@gmail.com, paste this whole file into a new project at https://script.google.com
    2. Choose "setup" in the toolbar and press Run. Approve the access Google asks for.
    3. Open the execution log: it shows your sign-in details and the links to your Form and Sheet.
@@ -157,7 +157,8 @@ function backend_() {
     },
     staff: { all: staffAll, save: function (m) {
       var all = staffAll(), i = all.map(function (x) { return x.id; }).indexOf(m.id); if (i < 0) { all.push(m); i = all.length - 1; } else all[i] = m;
-      ss().getSheetByName('Staff').getRange(i + 2, 1, 1, 7).setValues([[m.id, m.username, cell_(m.name), CORE.ROLES[m.role], m.clinic, m.active ? 'Yes' : 'No', JSON.stringify(m)]]); C.remove('staff');
+      var clinicDisp = Array.isArray(m.clinic) ? m.clinic.map(function(k) { return (CORE.CLINICS[k] || {}).name || k; }).join(', ') : m.clinic;
+      ss().getSheetByName('Staff').getRange(i + 2, 1, 1, 7).setValues([[m.id, m.username, cell_(m.name), CORE.ROLES[m.role], clinicDisp, m.active ? 'Yes' : 'No', JSON.stringify(m)]]); C.remove('staff');
     } },
     fails: function (u, n) { var k = 'f_' + sign(u).slice(0, 20); if (n === undefined) return Number(C.get(k) || 0); if (n) C.put(k, String(n), 600); else C.remove(k); return n; }
   };
@@ -179,14 +180,14 @@ var CORE = (function () {
 
   // Who may do what. The clinic lead (admin) may do everything.
   var PERM = {
-    'patient.save': ['desk', 'nurse', 'doctor'], 'visit.start': ['desk', 'nurse', 'doctor'], 'visit.transfer': ['desk', 'nurse', 'doctor'], 'visit.left': ['desk', 'nurse', 'doctor'],
+    'patient.save': ['desk'], 'visit.start': ['desk'], 'visit.transfer': ['desk', 'nurse', 'doctor'], 'visit.left': ['desk', 'nurse', 'doctor'],
     'visit.vitals': ['nurse', 'doctor'], 'visit.note': ['nurse', 'doctor'],
     'visit.consult': ['doctor'], 'visit.tests': ['doctor'], 'visit.testCancel': ['doctor'], 'visit.rx': ['doctor'], 'visit.rxCancel': ['doctor'], 'visit.outcome': ['doctor'],
     'visit.result': ['lab', 'nurse', 'doctor'], 'visit.dispense': ['pharmacy'],
     'drug.save': ['pharmacy'], 'drug.stock': ['pharmacy'], 'drug.import': ['pharmacy']
   };
   function can(user, type) { return !!user && !!PERM[type] && (user.role === 'admin' || PERM[type].indexOf(user.role) >= 0); }
-  function seesClinic(user, clinic) { return user.clinic === 'all' || user.clinic === clinic; }
+  function seesClinic(user, clinic) { if (!user) return false; if (user.clinic === 'all') return true; if (Array.isArray(user.clinic)) return user.clinic.indexOf(clinic) >= 0; return user.clinic === clinic; }
 
   function fail(msg, code) { var e = new Error(msg); e.code = code || 'rejected'; e.ours = true; throw e; }
   function s(x, max) { return x == null ? '' : String(x).replace(/\u0000/g, '').trim().slice(0, max || 200); }
@@ -213,7 +214,7 @@ var CORE = (function () {
   function apply(db, op) {
     var d = op.data || {}, u = op.by, at = op.at, stamp = { at: at, by: u.name };
     if (!PERM[op.type]) fail('Unknown entry type.');
-    if (!can(u, op.type)) fail('Your role (' + (ROLES[u.role] || '?') + ') can’t do this.');
+    if (!can(u, op.type)) fail("Your role (" + (ROLES[u.role] || '?') + ") can't do this.");
     needId(op.id);
 
     function visit() {
@@ -239,9 +240,9 @@ var CORE = (function () {
         var x = d.patient || {}, id = needId(x.id), old = db.get('patient', id), p = old ? clone(old) : { id: id, created: at, createdBy: u.name };
         if (!CLINICS[x.clinic]) fail('Choose a clinic for this patient.');
         if (!seesClinic(u, x.clinic) || (old && !seesClinic(u, old.clinic))) fail('You are not assigned to that clinic.');
-        p.name = s(x.name, 100); if (p.name.length < 2) fail('Enter the patient’s name.');
+        p.name = s(x.name, 100); if (p.name.length < 2) fail("Enter the patient's name.");
         p.sex = x.sex === 'F' ? 'F' : x.sex === 'M' ? 'M' : fail('Choose male or female.');
-        p.age = num(x.age, 0, 120); if (p.age === null) fail('Enter the patient’s age.');
+        p.age = num(x.age, 0, 120); if (p.age === null) fail("Enter the patient's age.");
         p.ageUnit = x.ageUnit === 'months' ? 'months' : 'years'; p.clinic = x.clinic;
         ['tag', 'phone', 'category', 'state', 'hostel', 'guardian', 'guardianPhone'].forEach(function (k) { p[k] = s(x[k], 100); });
         p.allergies = s(x.allergies, 300); p.conditions = list(x.conditions).slice(0, 15).map(function (c) { return s(c, 60); }).filter(Boolean); p.meds = s(x.meds, 300);
@@ -441,7 +442,7 @@ var CORE = (function () {
       var name = s(req.username, 100).toLowerCase(), n = be.fails(name);
       if (n >= 5) fail('Too many wrong tries. Wait 10 minutes, or ask the clinic lead to reset your passcode.', 'login');
       var m = be.staff.all().filter(function (x) { return x.username === name && x.active; })[0];
-      if (!m || !sameText(be.hash(m.salt + s(req.passcode, 60)), m.hash)) { be.fails(name, n + 1); fail('That username and passcode don’t match.', 'login'); }
+      if (!m || !sameText(be.hash(m.salt + s(req.passcode, 60)), m.hash)) { be.fails(name, n + 1); fail("That email and passcode don't match.", 'login'); }
       be.fails(name, 0); return { token: token(be, m), user: publicStaff(m) };
     }
     var me = auth(be, req.token);
@@ -475,10 +476,12 @@ var CORE = (function () {
       if (x.id && !o) fail('That staff member could not be found.');
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(un)) fail('Enter a valid email address for this staff member.');
       if (all.some(function (z) { return z.id !== (o ? o.id : '') && z.username.toLowerCase() === un; })) fail('That email address is already registered.');
-      if (!s(x.name) || !ROLES[x.role] || !(x.clinic === 'all' || CLINICS[x.clinic])) fail('Fill in the name, role and clinic.');
-      if (o && o.id === me.id && (x.role !== 'admin' || x.active === false)) fail('You can’t remove your own clinic lead access.');
+      var autoAll = ['lab', 'pharmacy', 'admin'].indexOf(x.role) >= 0;
+      var clinicOk = autoAll || (Array.isArray(x.clinic) ? x.clinic.length > 0 && x.clinic.every(function(k) { return !!CLINICS[k]; }) : !!CLINICS[x.clinic]);
+      if (!s(x.name) || !ROLES[x.role] || !clinicOk) fail('Fill in the name, role and at least one clinic.');
+      if (o && o.id === me.id && (x.role !== 'admin' || x.active === false)) fail("You can't remove your own clinic lead access.");
       if (!o) { o = { id: needId(x.newId), salt: be.sign('salt' + x.newId + be.now()).slice(0, 16) }; passOk(x.passcode); if (find(all, o.id)) return {}; }
-      o.username = un; o.name = s(x.name, 80); o.role = x.role; o.clinic = ['lab', 'pharmacy'].indexOf(x.role) >= 0 || x.role === 'admin' ? 'all' : x.clinic; o.active = x.active !== false;
+      o.username = un; o.name = s(x.name, 80); o.role = x.role; o.clinic = autoAll ? 'all' : x.clinic; o.active = x.active !== false;
       if (x.passcode) { o.hash = be.hash(o.salt + s(passOk(x.passcode), 60)); o.mustChange = o.id !== me.id; be.fails(un, 0); }
       be.staff.save(o); return { staff: be.staff.all().map(publicStaff) };
     });

@@ -13,14 +13,14 @@ var CORE = (function () {
 
   // Who may do what. The clinic lead (admin) may do everything.
   var PERM = {
-    'patient.save': ['desk', 'nurse', 'doctor'], 'visit.start': ['desk', 'nurse', 'doctor'], 'visit.transfer': ['desk', 'nurse', 'doctor'], 'visit.left': ['desk', 'nurse', 'doctor'],
+    'patient.save': ['desk'], 'visit.start': ['desk'], 'visit.transfer': ['desk', 'nurse', 'doctor'], 'visit.left': ['desk', 'nurse', 'doctor'],
     'visit.vitals': ['nurse', 'doctor'], 'visit.note': ['nurse', 'doctor'],
     'visit.consult': ['doctor'], 'visit.tests': ['doctor'], 'visit.testCancel': ['doctor'], 'visit.rx': ['doctor'], 'visit.rxCancel': ['doctor'], 'visit.outcome': ['doctor'],
     'visit.result': ['lab', 'nurse', 'doctor'], 'visit.dispense': ['pharmacy'],
     'drug.save': ['pharmacy'], 'drug.stock': ['pharmacy'], 'drug.import': ['pharmacy']
   };
   function can(user, type) { return !!user && !!PERM[type] && (user.role === 'admin' || PERM[type].indexOf(user.role) >= 0); }
-  function seesClinic(user, clinic) { return user.clinic === 'all' || user.clinic === clinic; }
+  function seesClinic(user, clinic) { if (!user) return false; if (user.clinic === 'all') return true; if (Array.isArray(user.clinic)) return user.clinic.indexOf(clinic) >= 0; return user.clinic === clinic; }
 
   function fail(msg, code) { var e = new Error(msg); e.code = code || 'rejected'; e.ours = true; throw e; }
   function s(x, max) { return x == null ? '' : String(x).replace(/\u0000/g, '').trim().slice(0, max || 200); }
