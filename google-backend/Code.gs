@@ -173,21 +173,24 @@ var CORE = (function () {
   'use strict';
 
   var CLINICS = { male: { name: 'Male Clinic', short: 'Male', prefix: 'M' }, female: { name: 'Female Clinic', short: 'Female', prefix: 'F' }, kiddie: { name: 'Kiddie Clinic', short: 'Kiddie', prefix: 'K' } };
-  var ROLES = { admin: 'Clinic lead', doctor: 'Doctor', nurse: 'Nurse', desk: 'Records desk', lab: 'Laboratory', pharmacy: 'Pharmacy' };
-  var STAGES = { triage: 'Waiting for nurse', doctor: 'Waiting for doctor', lab: 'At the lab', pharmacy: 'At pharmacy', observe: 'Under observation', done: 'Finished' };
+  var ROLES = { admin: 'Clinic lead', doctor: 'Doctor', nurse: 'Nurse', physio: 'Physiotherapist', desk: 'Records desk', lab: 'Laboratory', pharmacy: 'Pharmacy' };
+  var STAGES = { triage: 'Waiting for nurse', doctor: 'Waiting for doctor', physio: 'At physiotherapy', lab: 'At the lab', pharmacy: 'At pharmacy', observe: 'Under observation', done: 'Finished' };
   var OUTCOMES = { home: 'Treated, back to camp', observe: 'Keep under observation', refer: 'Refer to hospital', left: 'Left before being seen' };
   var URGENCY = { emergency: 'Emergency', urgent: 'Urgent', routine: 'Routine' };
 
   // Who may do what. The clinic lead (admin) may do everything.
   var PERM = {
     'patient.save': ['desk'], 'visit.start': ['desk'], 'visit.transfer': ['desk', 'nurse', 'doctor'], 'visit.left': ['desk', 'nurse', 'doctor'],
-    'visit.vitals': ['nurse', 'doctor'], 'visit.note': ['nurse', 'doctor'],
+    'visit.vitals': ['nurse', 'doctor'], 'visit.note': ['nurse', 'doctor', 'physio'],
+    'visit.physioRoute': ['desk', 'nurse', 'doctor'], 'visit.physio': ['physio'],
     'visit.consult': ['doctor'], 'visit.tests': ['doctor'], 'visit.testCancel': ['doctor'], 'visit.rx': ['doctor'], 'visit.rxCancel': ['doctor'], 'visit.outcome': ['doctor'],
     'visit.result': ['lab', 'nurse', 'doctor'], 'visit.dispense': ['pharmacy'],
     'drug.save': ['pharmacy'], 'drug.stock': ['pharmacy'], 'drug.import': ['pharmacy']
   };
   function can(user, type) { return !!user && !!PERM[type] && (user.role === 'admin' || PERM[type].indexOf(user.role) >= 0); }
   function seesClinic(user, clinic) { if (!user) return false; if (user.clinic === 'all') return true; if (Array.isArray(user.clinic)) return user.clinic.indexOf(clinic) >= 0; return user.clinic === clinic; }
+
+  var PHYSIO_REC = { doctor: 'Return to doctor', continue: 'More physio sessions needed', home: 'Back to camp', refer: 'Refer to hospital' };
 
   function fail(msg, code) { var e = new Error(msg); e.code = code || 'rejected'; e.ours = true; throw e; }
   function s(x, max) { return x == null ? '' : String(x).replace(/\u0000/g, '').trim().slice(0, max || 200); }
@@ -204,6 +207,7 @@ var CORE = (function () {
     if (v.outcome && v.outcome.type === 'left') return 'done';
     if (!v.outcome) {
       if (pendingTests) return 'lab';
+      if (v.physioRoute === 'pending') return 'physio';
       return v.vitals.length || v.seen || v.tests.length || v.rx.length || v.urgency === 'emergency' ? 'doctor' : 'triage';
     }
     if (v.outcome.type === 'observe') return pendingRx ? 'pharmacy' : 'observe';
@@ -255,7 +259,7 @@ var CORE = (function () {
         var y = d.visit || {}, vid = needId(y.id); if (db.get('visit', vid)) break;
         var pt = db.get('patient', s(y.patientId, 60)); if (!pt) fail('Register the patient first.');
         var c = CLINICS[y.clinic] ? y.clinic : pt.clinic; if (!seesClinic(u, c)) fail('You are not assigned to that clinic.');
-        save({ id: vid, patientId: pt.id, clinic: c, started: at, startedBy: u.name, complaint: s(y.complaint, 500), urgency: URGENCY[y.urgency] ? y.urgency : 'routine', vitals: [], consult: null, seen: false, tests: [], rx: [], notes: [], outcome: null });
+        save({ id: vid, patientId: pt.id, clinic: c, started: at, startedBy: u.name, complaint: s(y.complaint, 500), urgency: URGENCY[y.urgency] ? y.urgency : 'routine', vitals: [], consult: null, seen: false, tests: [], rx: [], notes: [], outcome: null, physioRoute: null, physio: null });
         break;
       }
       case 'visit.vitals': {
@@ -312,6 +316,20 @@ var CORE = (function () {
       }
       case 'visit.left': { var v9 = visit(); if (v9.seen) fail('A doctor has already seen this patient. Ask the doctor to close the visit.'); v9.outcome = { type: 'left', at: at, by: u.name }; save(v9); break; }
       case 'visit.note': { var va = visit(); if (find(va.notes, op.id)) break; var tx = s(d.text, 2000); if (!tx) fail('Write the note first.'); va.notes.push({ id: op.id, at: at, by: u.name, text: tx }); save(va); break; }
+      case 'visit.physioRoute': { var vpr = visit(); vpr.physioRoute = 'pending'; save(vpr); break; }
+      case 'visit.physio': {
+        var vph = visit(), ph = d.physio || {};
+        if (!s(ph.assessment)) fail('Enter a physiotherapy diagnosis or assessment.');
+        vph.physio = {
+          history: s(ph.history, 2000), painScore: num(ph.painScore, 0, 10), limitations: s(ph.limitations, 500),
+          objective: s(ph.objective, 3000), assessment: s(ph.assessment, 500),
+          modalities: list(ph.modalities).map(function (m) { return s(m, 80); }).filter(Boolean),
+          treatNotes: s(ph.treatNotes, 2000), homeEx: s(ph.homeEx, 1000),
+          recommendation: PHYSIO_REC[ph.recommendation] ? ph.recommendation : 'doctor',
+          at: at, by: u.name
+        };
+        vph.physioRoute = 'done'; vph.seen = true; save(vph); break;
+      }
       case 'visit.transfer': {
         var vb = visit(); if (!CLINICS[d.clinic]) fail('Choose a clinic.');
         vb.clinic = d.clinic; vb.updated = at; db.put('visit', vb);
@@ -344,7 +362,7 @@ var CORE = (function () {
 
   /* What each role is sent. Lab, pharmacy and the desk do not need the doctor's private notes. */
   function viewFor(user, type, o) {
-    if (type !== 'visit' || user.role === 'admin' || user.role === 'doctor' || user.role === 'nurse') return o;
+    if (type !== 'visit' || user.role === 'admin' || user.role === 'doctor' || user.role === 'nurse' || user.role === 'physio') return o;
     var v = clone(o); v.notes = [];
     if (v.consult) v.consult = { diagnoses: user.role === 'desk' ? [] : v.consult.diagnoses, history: '', exam: '', plan: '', at: v.consult.at, by: v.consult.by, limited: true };
     if (user.role === 'desk') { v.tests.forEach(function (t) { delete t.value; delete t.flag; }); v.rx.forEach(function (r) { r.name = 'Medicine'; r.dose = r.note = ''; }); if (v.outcome) { v.outcome.referWhy = ''; } }
@@ -370,6 +388,8 @@ var CORE = (function () {
       case 'visit.outcome': t = d.outcome; L = ['Outcome', j([OUTCOMES[t.type], t.referTo && 'To: ' + t.referTo, t.referWhy, t.advice, t.review && 'Review: ' + t.review])]; break;
       case 'visit.left': L = ['Outcome', OUTCOMES.left]; break;
       case 'visit.note': L = ['Progress note', d.text]; break;
+      case 'visit.physioRoute': L = ['Routed to physiotherapy', '']; break;
+      case 'visit.physio': t = d.physio; L = ['Physiotherapy assessment', j([t.assessment, t.modalities && t.modalities.length && 'Modalities: ' + t.modalities.join(', '), t.homeEx && 'HEP: ' + t.homeEx])]; break;
       case 'visit.transfer': L = ['Moved to another clinic', CLINICS[d.clinic].name]; break;
       case 'drug.save': L = ['Drug details saved', j([d.drug.name, d.drug.strength, d.drug.form])]; break;
       case 'drug.stock': t = db.get('drug', d.drugId) || {}; L = ['Drug stock changed', t.name + ' ' + (t.strength || '') + ': ' + (d.mode === 'set' ? 'counted ' + d.qty : (d.qty > 0 ? '+' : '') + d.qty) + (d.reason ? ' (' + d.reason + ')' : '')]; break;

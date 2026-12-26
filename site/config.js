@@ -2,7 +2,7 @@
 window.CLINIC_CONFIG = {
   // Paste the web app URL from Google Apps Script between the quotes. It ends in /exec
   // While this is empty the app runs in practice mode with made-up patients.
-  apiUrl: 'https://script.google.com/macros/s/AKfycbyUAQq0jbr_DtRfSVPxQJTSLH1raFeGGDXxB4-k5pIfe0JOWhdB2wMJfesPLMh1uWkLMA/exec',  // Paste your /exec web app URL here
+  apiUrl: 'https://script.google.com/macros/s/AKfycby1SA24wen1qaCKViGvtJPW_SeWBZVsyBVEMWD0rElJOdH2woa320QFXMVupN2d_GXhdg/exec',  // Paste your /exec web app URL here
 
   event: '117th Islamic Vacation Course',
   centre: 'Ogunmakin, Ogun State',
@@ -22,5 +22,13 @@ window.CLINIC_CONFIG = {
     { name: 'Pregnancy test (urine)', type: 'posneg' }, { name: 'Blood group', type: 'text' }, { name: 'Genotype', type: 'text' }, { name: 'Stool microscopy', type: 'text' }
   ],
   // Shown on the daily report, to spot an outbreak early.
-  watch: ['Gastroenteritis', 'Malaria', 'Upper respiratory infection', 'Typhoid fever', 'Conjunctivitis', 'Skin infection']
+  watch: ['Gastroenteritis', 'Malaria', 'Upper respiratory infection', 'Typhoid fever', 'Conjunctivitis', 'Skin infection'],
+
+  // Treatment modalities for the physiotherapy unit.
+  physioModalities: [
+    'Manual therapy / Joint mobilisation', 'Soft tissue massage', 'Therapeutic exercise',
+    'TENS', 'Ultrasound therapy', 'Heat therapy', 'Cold therapy / Ice pack',
+    'Strapping / Taping', 'Gait training / Crutch walking',
+    'Postural education', 'Breathing exercises', 'Home exercise program'
+  ]
 };
