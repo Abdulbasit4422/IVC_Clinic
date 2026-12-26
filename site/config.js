@@ -2,7 +2,7 @@
 window.CLINIC_CONFIG = {
   // Paste the web app URL from Google Apps Script between the quotes. It ends in /exec
   // While this is empty the app runs in practice mode with made-up patients.
-  apiUrl: 'https://script.google.com/macros/s/AKfycby1SA24wen1qaCKViGvtJPW_SeWBZVsyBVEMWD0rElJOdH2woa320QFXMVupN2d_GXhdg/exec',  // Paste your /exec web app URL here
+  apiUrl: 'https://script.google.com/macros/s/AKfycbx1wq4nSfCVrM8lErWEwEJ-adfKI6MfESTocePp0MK_PZhICJnvZeD3i4BJpAuSJG0JIw/exec',  // Paste your /exec web app URL here
 
   event: '117th Islamic Vacation Course',
   centre: 'Ogunmakin, Ogun State',
@@ -18,7 +18,7 @@ window.CLINIC_CONFIG = {
   // type: 'posneg' (positive / negative), 'number' (with a unit) or 'text'
   tests: [
     { name: 'Malaria RDT', type: 'posneg' }, { name: 'Malaria parasite (film)', type: 'text' }, { name: 'Random blood sugar', type: 'number', unit: 'mg/dL' },
-    { name: 'PCV', type: 'number', unit: '%' }, { name: 'Full blood count', type: 'text' }, { name: 'Urinalysis', type: 'text' }, { name: 'Widal test', type: 'text' },
+    { name: 'PCV', type: 'number', unit: '%' }, { name: 'Full blood count', type: 'text', image: true }, { name: 'Urinalysis', type: 'text' }, { name: 'Widal test', type: 'text' },
     { name: 'Pregnancy test (urine)', type: 'posneg' }, { name: 'Blood group', type: 'text' }, { name: 'Genotype', type: 'text' }, { name: 'Stool microscopy', type: 'text' }
   ],
   // Shown on the daily report, to spot an outbreak early.
