@@ -1,6 +1,6 @@
 ﻿(function () {
   'use strict';
-  var C = window.CLINIC_CONFIG, St = Store.S, UI = { clinic: 'all', stage: null, drafts: {}, rx: null, q: {}, day: null, drugFilter: 'all', imp: null, staff: null, stale: false, menu: false };
+  var C = window.CLINIC_CONFIG, St = Store.S, UI = { clinic: 'all', stage: null, qday: 'today', drafts: {}, rx: null, q: {}, day: null, drugFilter: 'all', imp: null, staff: null, stale: false, menu: false };
   var $ = function (q, r) { return (r || document).querySelector(q); }, app = $('#app'), modal = $('#modal');
 
   /* ---------- templating: everything put into the page is escaped unless it was made by html`` ---------- */
@@ -83,12 +83,15 @@
 
   /* ---------- queue ---------- */
   function queue() {
-    var role = St.user.role, vs = all('visit').filter(inClinic).filter(function (v) { return dayKey(v.started) === today(); }), stages = Object.keys(CORE.STAGES), cur = UI.stage || (role === 'nurse' ? 'triage' : role === 'doctor' ? 'doctor' : role === 'physio' ? 'physio' : 'here');
-    var inStage = function (k) { return vs.filter(function (v) { return k === 'here' ? v.stage !== 'done' : k === 'done' ? v.stage === 'done' && dayKey(v.closed || v.updated) === today() : v.stage === k; }); };
+    var role = St.user.role, qd = UI.qday || 'today';
+    var vs = all('visit').filter(inClinic).filter(function (v) { return qd === 'today' ? dayKey(v.started) === today() : qd === 'yesterday' ? dayKey(v.started) === dayKey(Date.now() - 864e5) : true; });
+    var stages = Object.keys(CORE.STAGES), cur = UI.stage || (role === 'nurse' ? 'triage' : role === 'doctor' ? 'doctor' : role === 'physio' ? 'physio' : 'here');
+    var inStage = function (k) { return vs.filter(function (v) { return k === 'here' ? v.stage !== 'done' : k === 'done' ? v.stage === 'done' : v.stage === k; }); };
     var rank = { emergency: 0, urgent: 1, routine: 2 }, rows = inStage(cur).sort(cur === 'done' ? function (a, b) { return b.updated - a.updated; } : function (a, b) { return rank[a.urgency] - rank[b.urgency] || a.started - b.started; });
     return html`<div class="head"><h1>Queue</h1>${can('patient.save') ? html`<a class="btn" href="#/new">${icon('add')}Register patient</a>` : ''}</div>
-    <div class="stages" role="group" aria-label="Show patients who are">${[['here', 'Here now']].concat(stages.map(function (s) { return [s, s === 'done' ? 'Finished today' : CORE.STAGES[s]]; })).map(function (s) { return html`<button data-act="stage" data-k="${s[0]}" aria-pressed="${String(cur === s[0])}"><b>${inStage(s[0]).length}</b>${s[1]}</button>`; })}</div>
-    ${rows.length ? html`<ul class="rows">${rows.map(function (v) { return row(v, cur); })}</ul>` : html`<div class="empty"><p>${cur === 'here' ? 'No patients are here right now.' : cur === 'done' ? 'Nobody has finished yet today.' : 'Nobody is in this step.'}</p>${can('patient.save') && cur !== 'done' ? html`<a class="btn quiet" href="#/new">Register patient</a>` : ''}</div>`}`;
+    <div class="stages" role="group" aria-label="Day">${[['today', 'Today'], ['yesterday', 'Yesterday'], ['all', 'Whole camp']].map(function (d) { return html`<button data-act="qday" data-k="${d[0]}" aria-pressed="${String(qd === d[0])}">${d[1]}</button>`; })}</div>
+    <div class="stages" role="group" aria-label="Show patients who are">${[['here', 'Here now']].concat(stages.map(function (s) { return [s, s === 'done' ? 'Finished' : CORE.STAGES[s]]; })).map(function (s) { return html`<button data-act="stage" data-k="${s[0]}" aria-pressed="${String(cur === s[0])}"><b>${inStage(s[0]).length}</b>${s[1]}</button>`; })}</div>
+    ${rows.length ? html`<ul class="rows">${rows.map(function (v) { return row(v, cur); })}</ul>` : html`<div class="empty"><p>${cur === 'here' ? 'No patients are here right now.' : cur === 'done' ? 'Nobody finished in this period.' : 'Nobody is in this step.'}</p>${can('patient.save') && cur !== 'done' ? html`<a class="btn quiet" href="#/new">Register patient</a>` : ''}</div>`}`;
   }
   function row(v, cur) {
     var p = get('patient', v.patientId) || { name: 'Loading', sex: 'M', age: 0 }, res = v.stage === 'doctor' && v.tests.some(function (t) { return t.status === 'done'; });
@@ -211,7 +214,10 @@
   }
   var RXS = { pending: ['wait', 'Waiting for pharmacy'], given: ['good', 'Given'], unavailable: ['urgent', "Pharmacy couldn't supply"], outside: ['', 'Buy outside'] };
   function rxLine(r) { return [r.dose && (/^\d+(\.\d+)?$/.test(r.dose) && r.unit ? r.dose + ' ' + (r.dose === '1' ? r.unit.replace(/s$/, '') : r.unit) : r.dose), r.freq && r.freq.toLowerCase(), r.days && 'for ' + r.days].filter(Boolean).join(', '); }
-  function rxItem(v, r) { return html`<li><div class="it"><b>${r.name}</b><small>${rxLine(r)}${r.qty ? '. Supply ' + r.qty : ''}${r.note ? '. ' + r.note : ''}</small></div><div class="res"><em class="tag ${RXS[r.status][0]}">${RXS[r.status][1]}${r.status === 'given' ? ' ' + r.given : ''}</em></div><div class="ia">${(r.status === 'pending' || r.status === 'outside') && can('visit.rxCancel') ? html`<button class="btn quiet sm" data-act="rxcancel" data-v="${v.id}" data-r="${r.id}">Cancel</button>` : ''}</div></li>`; }
+  function rxItem(v, r) {
+    var admins = r.admins || [];
+    return html`<li><div class="it"><b>${r.name}</b><small>${rxLine(r)}${r.qty ? '. Supply ' + r.qty : ''}${r.note ? '. ' + r.note : ''}</small>${admins.length ? html`<ul class="admins">${admins.map(function (a) { return html`<li><small>${clock(a.at)}, ${dayName(a.at)} — ${a.by}${a.note ? ' · ' + a.note : ''}</small></li>`; })}</ul>` : ''}</div><div class="res"><em class="tag ${RXS[r.status][0]}">${RXS[r.status][1]}${r.status === 'given' ? ' ' + r.given : ''}</em></div><div class="ia">${can('visit.administer') && r.status !== 'cancelled' ? html`<button class="btn quiet sm" data-act="administer" data-v="${v.id}" data-r="${r.id}">Record dose</button>` : ''}${(r.status === 'pending' || r.status === 'outside') && can('visit.rxCancel') ? html`<button class="btn quiet sm" data-act="rxcancel" data-v="${v.id}" data-r="${r.id}">Cancel</button>` : ''}</div></li>`;
+  }
 
   /* ---------- prescribing ---------- */
   var FREQ = [['Once daily', 1], ['Twice daily', 2], ['Three times daily', 3], ['Four times daily', 4], ['At night', 1], ['Once only, now', 0], ['When needed', null]];
@@ -248,7 +254,17 @@
     if (fi) fi.addEventListener('change', function () {
       if (!this.files[0]) return;
       var reader = new FileReader();
-      reader.onload = function (e) { $('#result-imgdata').value = e.target.result; };
+      reader.onload = function (e) {
+        var img = new Image();
+        img.onload = function () {
+          var maxW = 320, maxH = 320, w = img.width, h = img.height;
+          if (w > maxW || h > maxH) { var sc = Math.min(maxW / w, maxH / h); w = Math.round(w * sc); h = Math.round(h * sc); }
+          var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+          cv.getContext('2d').drawImage(img, 0, 0, w, h);
+          $('#result-imgdata').value = cv.toDataURL('image/jpeg', 0.65);
+        };
+        img.src = e.target.result;
+      };
       reader.readAsDataURL(this.files[0]);
     });
   }
@@ -369,7 +385,7 @@
   /* New information never redraws the page under someone who is typing. */
   function busy() { var a = document.activeElement; return modal.open || (a && app.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); }
   Store.on(function (why) {
-    if (why === 'user') { UI.drafts = {}; UI.stage = null; UI.clinic = 'all'; UI.rx = null; UI.q = {}; UI.staff = null; UI.edit = null; UI.imp = null; if (modal.open) modal.close(); return render(); }
+    if (why === 'user') { UI.drafts = {}; UI.stage = null; UI.qday = 'today'; UI.clinic = 'all'; UI.rx = null; UI.q = {}; UI.staff = null; UI.edit = null; UI.imp = null; if (modal.open) modal.close(); return render(); }
     if (why === 'failed') toast('The clinic record refused an entry. Tap the status at the top to see why.', true);
     if (why === 'data' || St.expired !== UI.wasExpired) { UI.wasExpired = St.expired; if (busy()) UI.stale = true; else render(); }
     var b = $('#sync'); if (b && St.user) b.outerHTML = statusBtn().x;
@@ -415,6 +431,7 @@
       if (act('visit.outcome', { visitId: id, outcome: o }, 'Outcome saved')) { delete UI.drafts[f.dataset.draft]; UI.edit = null; render(); }
     },
     physio: function (o, f) { if (!o.assessment) return toast('Enter a physiotherapy diagnosis/assessment.', true); if (act('visit.physio', { visitId: f.dataset.id, physio: o }, 'Physiotherapy assessment saved')) { delete UI.drafts[f.dataset.draft]; UI.edit = null; render(); } },
+    administer: function (o, f) { if (act('visit.administer', { visitId: f.dataset.v, rxId: f.dataset.r, admin: { note: o.note || '' } }, 'Dose recorded')) { UI.stale = true; modal.close(); } },
     note: function (o, f) { if (act('visit.note', { visitId: f.dataset.id, text: o.text }, 'Note added')) { delete UI.drafts[f.dataset.draft]; render(); } },
     dispense: function (o, f) { var v = get('visit', f.dataset.id), lines = v.rx.filter(function (r) { return r.status === 'pending' && ('g-' + r.id) in o; }).map(function (r) { return { rxId: r.id, status: o['g-' + r.id] ? 'given' : 'unavailable', qty: o['q-' + r.id] }; }); if (act('visit.dispense', { visitId: v.id, lines: lines }, 'Dispensing recorded')) { delete UI.drafts[f.dataset.draft]; render(); } },
     drug: function (o, f) { o.id = f.dataset.id || Store.newId(); if (act('drug.save', { drug: o }, 'Drug saved')) { UI.stale = true; modal.close(); } },
@@ -426,13 +443,14 @@
   document.addEventListener('submit', function (e) { var f = e.target, k = f.dataset.form; if (!k) return; e.preventDefault(); if (document.activeElement) document.activeElement.blur(); FORMS[k](read(f), f); });
 
   var ACTS = {
-    practice: function (b) { Store.login(b.dataset.u, 'practice'); }, clinic: function (b) { UI.clinic = b.dataset.k; render(); }, stage: function (b) { UI.stage = b.dataset.k; render(); }, drugfilter: function (b) { UI.drugFilter = b.dataset.k; render(); },
+    practice: function (b) { Store.login(b.dataset.u, 'practice'); }, clinic: function (b) { UI.clinic = b.dataset.k; render(); }, stage: function (b) { UI.stage = b.dataset.k; render(); }, qday: function (b) { UI.qday = b.dataset.k; render(); }, drugfilter: function (b) { UI.drugFilter = b.dataset.k; render(); },
     close: function () { modal.close(); }, syncnow: function () { Store.syncNow(); toast('Checking for updates'); }, cancelform: function () { delete UI.drafts['patient-' + ($('form[data-form=patient]').dataset.id || 'new')]; history.length > 1 ? history.back() : go('queue'); },
     edit: function (b) { if (b.dataset.drop) delete UI.drafts[b.dataset.drop]; UI.edit = {}; if (b.dataset.k) UI.edit[b.dataset.k] = b.dataset.id; render(); },
     result: function (b) { resultModal(b.dataset.v, b.dataset.t); }, testcancel: function (b) { if (act('visit.testCancel', { visitId: b.dataset.v, testId: b.dataset.t }, 'Test cancelled')) render(); }, rxcancel: function (b) { if (act('visit.rxCancel', { visitId: b.dataset.v, rxId: b.dataset.r }, 'Medicine cancelled')) render(); },
     rxpick: function (b) { UI.rx = { v: route()[1], drug: b.dataset.id }; render(); $('#f-dose').focus({ preventScroll: true }); }, rxoutside: function () { UI.rx = { v: route()[1], name: (UI.q.rx || '').trim() }; render(); $('#f-dose').focus({ preventScroll: true }); }, rxback: function () { delete UI.drafts['rx-' + UI.rx.v]; UI.rx = null; render(); $('#rxq').focus({ preventScroll: true }); },
     startvisit: function (b) { openModal(html`<h2>Start a new visit</h2><form data-form="start" data-id="${b.dataset.id}">${field('What is the problem?', 'complaint', { area: 3 })}${pick('How urgent?', 'urgency', [['routine', 'Routine'], ['urgent', 'Urgent'], ['emergency', 'Emergency']], 'routine', { cls: 'urg' })}<div class="actions"><button class="btn">Add to queue</button><button type="button" class="btn quiet" data-act="close">Cancel</button></div></form>`); },
     visitmenu: function (b) { var id = b.dataset.id, v = get('visit', id), u = St.user, full = ['admin', 'doctor', 'nurse'].indexOf(u.role) >= 0; openModal(html`<h2>This visit</h2><div class="menu">${full ? html`<button class="btn quiet" data-act="print" data-k="summary" data-id="${id}">Print visit summary</button>` : ''}<a class="btn quiet" href="#/patient/${v.patientId}" data-act="close">Open patient's record</a>${can('patient.save') ? html`<a class="btn quiet" href="#/edit/${v.patientId}" data-act="close">Edit patient's details</a>` : ''}${can('visit.transfer') && v.stage !== 'done' ? Object.keys(CORE.CLINICS).filter(function (k) { return k !== v.clinic; }).map(function (k) { return html`<button class="btn quiet" data-act="transfer" data-id="${id}" data-k="${k}">Move to ${CORE.CLINICS[k].name}</button>`; }) : ''}${can('visit.left') && !v.seen && v.stage !== 'done' ? html`<button class="btn quiet danger" data-act="left" data-id="${id}">Patient left before being seen</button>` : ''}</div><div class="actions"><button class="btn quiet" data-act="close">Close</button></div>`); },
+    administer: function (b) { openModal(html`<h2>Record dose given</h2><form data-form="administer" data-v="${b.dataset.v}" data-r="${b.dataset.r}">${field('Note (optional)', 'note', { ph: 'e.g. IV running, 2nd dose, tolerated well' })}<div class="actions"><button class="btn">Record — ${clock(Date.now())}, ${St.user.name}</button><button type="button" class="btn quiet" data-act="close">Cancel</button></div></form>`); },
     physioRoute: function (b) { if (act('visit.physioRoute', { visitId: b.dataset.id }, 'Sent to physiotherapy')) render(); },
     transfer: function (b) { if (act('visit.transfer', { visitId: b.dataset.id, clinic: b.dataset.k }, 'Moved to ' + CORE.CLINICS[b.dataset.k].name)) { modal.close(); if (CORE.seesClinic(St.user, b.dataset.k)) render(); else go('queue'); } }, left: function (b) { if (act('visit.left', { visitId: b.dataset.id }, 'Visit closed')) { modal.close(); go('queue'); } },
     print: function (b) { if (modal.open) modal.close(); printDoc(b.dataset.k, b.dataset.id); }, printpage: function () { window.print(); }, csv: exportCsv, csvunit: function (b) { exportCsvUnit(b.dataset.k); },

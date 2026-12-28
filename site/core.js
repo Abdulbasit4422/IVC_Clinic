@@ -17,7 +17,7 @@ var CORE = (function () {
     'visit.vitals': ['nurse', 'doctor'], 'visit.note': ['nurse', 'doctor', 'physio'],
     'visit.physioRoute': ['desk', 'nurse', 'doctor'], 'visit.physio': ['physio'],
     'visit.consult': ['doctor'], 'visit.tests': ['doctor'], 'visit.testCancel': ['doctor'], 'visit.rx': ['doctor'], 'visit.rxCancel': ['doctor'], 'visit.outcome': ['doctor'],
-    'visit.result': ['lab', 'nurse', 'doctor'], 'visit.dispense': ['pharmacy'],
+    'visit.result': ['lab', 'nurse', 'doctor'], 'visit.dispense': ['pharmacy'], 'visit.administer': ['nurse', 'doctor'],
     'drug.save': ['pharmacy'], 'drug.stock': ['pharmacy'], 'drug.import': ['pharmacy']
   };
   function can(user, type) { return !!user && !!PERM[type] && (user.role === 'admin' || PERM[type].indexOf(user.role) >= 0); }
@@ -115,8 +115,9 @@ var CORE = (function () {
       case 'visit.testCancel': { var v3 = visit(), t3 = find(v3.tests, d.testId); if (t3 && t3.status === 'requested') t3.status = 'cancelled'; save(v3); break; }
       case 'visit.result': {
         var v4 = visit(), t4 = find(v4.tests, d.testId); if (!t4) fail('That test request could not be found.');
-        if (!s(d.value)) fail('Enter the result.');
-        t4.value = s(d.value, 1500); t4.flag = d.flag === 'abnormal' ? 'abnormal' : 'normal'; t4.status = 'done'; t4.doneAt = at; t4.doneBy = u.name; save(v4); break;
+        var isImg4 = d.value && /^data:image/.test(d.value);
+        if (!isImg4 && !s(d.value)) fail('Enter the result.');
+        t4.value = isImg4 ? s(d.value, 150000) : s(d.value, 1500); t4.flag = d.flag === 'abnormal' ? 'abnormal' : 'normal'; t4.status = 'done'; t4.doneAt = at; t4.doneBy = u.name; save(v4); break;
       }
       case 'visit.rx': {
         var v5 = visit();
@@ -149,6 +150,12 @@ var CORE = (function () {
       }
       case 'visit.left': { var v9 = visit(); if (v9.seen) fail('A doctor has already seen this patient. Ask the doctor to close the visit.'); v9.outcome = { type: 'left', at: at, by: u.name }; save(v9); break; }
       case 'visit.note': { var va = visit(); if (find(va.notes, op.id)) break; var tx = s(d.text, 2000); if (!tx) fail('Write the note first.'); va.notes.push({ id: op.id, at: at, by: u.name, text: tx }); save(va); break; }
+      case 'visit.administer': {
+        var vad = visit(), ritem = find(vad.rx, d.rxId); if (!ritem) fail('That prescription item could not be found.');
+        ritem.admins = ritem.admins || []; if (find(ritem.admins, op.id)) break;
+        var aobj = d.admin || {}; ritem.admins.push({ id: op.id, at: at, by: u.name, note: s(aobj.note, 200) });
+        save(vad); break;
+      }
       case 'visit.physioRoute': { var vpr = visit(); vpr.physioRoute = 'pending'; save(vpr); break; }
       case 'visit.physio': {
         var vph = visit(), ph = d.physio || {};
@@ -220,6 +227,7 @@ var CORE = (function () {
       case 'visit.dispense': L = ['Dispensing', list(d.lines).map(function (z) { t = find(v.rx, z.rxId) || {}; return t.name + ': ' + (z.status === 'given' ? z.qty + ' given' : 'not available'); }).join('\n')]; break;
       case 'visit.outcome': t = d.outcome; L = ['Outcome', j([OUTCOMES[t.type], t.referTo && 'To: ' + t.referTo, t.referWhy, t.advice, t.review && 'Review: ' + t.review])]; break;
       case 'visit.left': L = ['Outcome', OUTCOMES.left]; break;
+      case 'visit.administer': { var rxd = v && find(v.rx, d.rxId) || {}; L = ['Dose administered', j([rxd.name, d.admin && d.admin.note])]; break; }
       case 'visit.note': L = ['Progress note', d.text]; break;
       case 'visit.physioRoute': L = ['Routed to physiotherapy', '']; break;
       case 'visit.physio': t = d.physio; L = ['Physiotherapy assessment', j([t.assessment, t.modalities && t.modalities.length && 'Modalities: ' + t.modalities.join(', '), t.homeEx && 'HEP: ' + t.homeEx])]; break;
